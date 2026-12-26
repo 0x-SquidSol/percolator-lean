@@ -1,0 +1,17 @@
+name: never-joined
+on:
+  push:
+    branches: [ci/never-joined-pool]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: the files are those of programs.json
+        run: for f in percolator insurance_module; do h=$(sha256sum build/$f.so | cut -d' ' -f1); echo "$f $h"; grep -q "$h" programs.json; done
+      - run: cargo test --manifest-path svm-runner/Cargo.toml --release --no-run
+      - run: cargo test --manifest-path svm-runner/Cargo.toml --release never_joined -- --nocapture --test-threads=1
+      - run: cargo test --manifest-path svm-runner/Cargo.toml --release closed_issues -- --nocapture --test-threads=1

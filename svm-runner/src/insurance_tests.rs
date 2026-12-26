@@ -416,3 +416,72 @@ fn accounts_of_a_wrong_length() {
         }
     }
 }
+
+/// Two closed issues, run on the files of main: #431 and #410.
+mod closed_issues {
+    use super::*;
+
+    fn stranger(p: &mut Pool, amount: u64) -> (Keypair, Address) {
+        let kp = Keypair::new();
+        p.w.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap();
+        let tok = create_tok_acc(&mut p.w.svm, &p.w.mint, &kp.pubkey(), amount);
+        (kp, tok)
+    }
+    fn enter(p: &mut Pool, kp: &Keypair, tok: Address, amount: u64) -> Result<Address, String> {
+        let receipt = create_prog_acc_kp(&mut p.w.svm, &p.ins, RECEIPT_SIZE);
+        p.w.send(p.deposit(receipt.pubkey(), kp.pubkey(), tok, amount), &[&receipt, kp]).map(|_| receipt.pubkey())
+    }
+
+    /// #431: a real Op 12 leaves `left` units in the buffer; who can pay in then?
+    #[test]
+    fn issue_431() {
+        let crash = |capital: u64| {
+            let mut p = Pool::new(Kind::Buffer, 0);
+            let (ann, bob) = (p.w.owner(capital), p.w.owner(1_000 * U));
+            let mkt = p.mkt;
+            p.w.trade(mkt, &ann, &bob, 10 * U).unwrap();
+            p.w.prices_without_keeper(&[(mkt, 60 * U)]);
+            p.w.send(p.w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap();
+            p
+        };
+        // the buffer holds 200: find the capital that leaves exactly one unit
+        let left = crash(300 * U).cash();
+        let mut p = crash(300 * U - left + 1);
+        println!("I431 cash {} shares {} status {}", p.cash(), p.word(p.pool, POOL_SHARES), p.w.of_market(p.mkt, "status"));
+        assert_eq!(p.cash(), 1);
+        for amount in [1, 1_000, U / 10, 18 * U, 100 * U, 10_000 * U] {
+            let (kp, tok) = stranger(&mut p, amount);
+            let r = enter(&mut p, &kp, tok, amount);
+            println!("I431 deposit {amount}: {:?}", r.map(|_| ()));
+        }
+        // anybody pays the buffer directly: open again?
+        let mkt = p.mkt;
+        p.w.donate(DEPOSIT_BUFFER, mkt, U);
+        let (kp, tok) = stranger(&mut p, 10_000 * U);
+        println!("I431 after $1 paid directly: {:?}, shares {}", enter(&mut p, &kp, tok, 10_000 * U).map(|_| ()),
+            p.word(p.pool, POOL_SHARES));
+        let (kp, tok) = stranger(&mut p, 10_000 * U);
+        println!("I431 the next one: {:?}, shares {}", enter(&mut p, &kp, tok, 10_000 * U).map(|_| ()),
+            p.word(p.pool, POOL_SHARES));
+    }
+
+    /// #410: Alice has asked to leave, 400 come in, Charlie pays in before she is paid. What is Bob's part?
+    #[test]
+    fn issue_410() {
+        for charlie in [0, 1_000 * U, 10_000 * U] {
+            let mut p = Pool::new(Kind::Buffer, WAIT);
+            let (all, mkt) = (p.shares(), p.mkt);
+            p.done(p.request(all));
+            p.w.donate(DEPOSIT_BUFFER, mkt, 400 * U);
+            p.w.wait(WAIT);
+            let minted = if charlie > 0 {
+                let (kp, tok) = stranger(&mut p, charlie);
+                let r = enter(&mut p, &kp, tok, charlie).unwrap();
+                p.word(r, SHARES)
+            } else { 0 };
+            let limit = p.word(p.receipt, EXIT_CAP);
+            p.paid(&[], all, limit);
+            println!("I410 charlie pays {charlie}: alice {limit}, bob {}, charlie {}", p.part(100 * U - 1000), p.part(minted));
+        }
+    }
+}
