@@ -203,6 +203,10 @@ jobs:
     if: ${{ !cancelled() && needs.core.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:   # every suite is in one part; together they are the list of before
+        part: [programs, orders, waits, random, page-1, page-2, page-3]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -226,11 +230,12 @@ jobs:
       # The btranche-* suites are not run: BufferTranche needs a pool without waiting times, which this Launcher refuses (docs/launcher-known-limits.md, 8).
       # They passed on rw/addons 610bc8e33 with the Launcher from before. The program is not part of the devnet launch.
       - name: LiteSVM suites, FeedRelay, Launcher and its pools
+        if: ${{ matrix.part == 'programs' }}
         working-directory: companions
         run: |
           R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits pushgov poolloss launch-mix funding fundbooks; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
       - name: LiteSVM suites, RiskController and LongTailVault (devnet and mainnet feature sets)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
@@ -240,25 +245,36 @@ jobs:
             grep -E "^ *FAIL|[0-9]+ ok|_SO " /tmp/rw-$net.log | cut -c1-300 | sort | uniq -c
           done; exit $R
       - name: Open gate and markets of users on a pusher feed (mainnet feature set)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
       - name: Priced orders against pools (mainnet feature set), with a random test against a second model
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || matrix.part == 'random') }}
         working-directory: companions
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh closed-dex orders closed-waits closed-rounds orders-funding orders-fuzz orders-book orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+          case $PART in orders) S="closed-dex orders";; waits) S="closed-waits closed-rounds orders-funding orders-servers";; random) S="orders-fuzz orders-book orders-attack";; esac
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: The numbers of docs/closed-dex.md
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions
-        run: export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4
+        env:
+          PART: ${{ matrix.part }}
+        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${PART#page-}/3" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
       - name: Random walks (fixed default seed)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
           NET=devnet e2e/rw/run.sh risk-fuzz ltv-fuzz > /tmp/fuzz.log 2>&1 && r=0 || r=$?; grep -E "FAIL|[0-9]+ ok" /tmp/fuzz.log | cut -c1-400 | tail -30; exit $r
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-${{ matrix.part }}
+          path: /tmp/*.log
+          if-no-files-found: ignore
 
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:

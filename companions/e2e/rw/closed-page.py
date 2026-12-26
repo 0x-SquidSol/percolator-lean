@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the scripts behind docs/closed-dex.md side by side and checks that each number of the page comes out.
-closed-page.py [N at a time]; CORE_SO, RISK_SO, ... as for run.sh. Exit 1 if a number is missing or the page does not name it."""
+closed-page.py [N at a time] [K/M: only the K-th of M parts]; OUT: a directory for what each run printed; CORE_SO, RISK_SO, ... as for run.sh. Exit 1 if a number is missing or the page does not name it."""
 import os, re, subprocess, sys, pathlib
 from concurrent.futures import ThreadPoolExecutor
 here = pathlib.Path(__file__).resolve().parent
@@ -64,10 +64,12 @@ RUNS = [
     ("orders-sides", {"RUNS_": "300000", "LATES": "0,2,3", "SEATS": "1", "KEEPER": "no23", "BOUND": "100"}, [("worst 8.2 %", "leaves out Op 23, 8.2 %")]),
     ("orders-sides", {"RUNS_": "100000", "LATES": "0", "SEATS": "2,5", "KEEPER": "pairs", "BOUND": "100"}, [("the pool lost 13.6 %", None), ("the pool lost 16.9 %", None)]),
 ]
+if len(sys.argv) > 2: k, m = map(int, sys.argv[2].split("/")); RUNS = RUNS[k - 1::m]
 def one(job):
     name, env, want = job
     r = subprocess.run([str(here / "run.sh"), name], cwd=here / "../..", env={**os.environ, **env}, capture_output=True, text=True)
     out = r.stderr + r.stdout; miss = [w for w, _ in want if w not in out] + [f"page: {p}" for _, p in want if p and p not in page]
+    if "OUT" in os.environ: pathlib.Path(os.environ["OUT"], "page-" + "-".join([name, *(k + v for k, v in env.items())]) + ".log").write_text(out)
     if r.returncode: miss.append(f"exit {r.returncode}")
     last = [l for l in out.splitlines() if l.strip()][-1:] or [""]
     return f"{'ok  ' if not miss else 'FAIL'} {name} {' '.join(f'{k}={v}' for k, v in env.items())}: {miss or last[0][:220]}", bool(miss)
