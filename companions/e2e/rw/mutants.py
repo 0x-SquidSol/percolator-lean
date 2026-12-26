@@ -330,7 +330,7 @@ o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl
 # ---- CloseWinner (op 21) ----
 o("po_cw_book", "(← bookAt cData mData eq m long now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks", "PUMP.all-that"], "1055", "the loss since the last fill is not seen: the winners stay")
 o("po_cw_calm_book", "  if (← hasBook cData mData) == 0 then return 0\n  pastStop", "  pastStop", ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
-o("po_cw_quarter", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 4", ["PUMP.anybody-asks"], "1055", "closes from a quarter only", prog=R)
+o("po_cw_quarter", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 4", ["PUMP.op21-writes-the-book"], "1055", "closes from a quarter only", prog=R)
 o("po_cw_sixth", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 6", ["PUMP.a-fifth-is-lost"], "-", "closes from a sixth", prog=R)
 o("po_cw_at_a_fifth", "  if eq / LOSS_STOP < loss then return 1", "  if eq / LOSS_STOP <= loss then return 1", ["PUMP.exactly-a-fifth"], "1055", "closes at exactly a fifth")
 o("po_cw_calm", *drop("  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData eq m long now)) == 0 then return ()"), ["PUMP.not-yet"], "1055", "anybody closes winners of a pool that has lost little")
@@ -597,7 +597,7 @@ x("mp_longer", F, "def PAY_SLOTS : UInt64 := 25", "def PAY_SLOTS : UInt64 := 40"
 x("mp_shorter", F, "def PAY_SLOTS : UInt64 := 25", "def PAY_SLOTS : UInt64 := 20", ["gap.", "paid."], "-", "the robots agree every 15 to 22 slots: the mark falls behind")
 x("mp_left_lost", F, "then rest % PACE_DIV else rest", "then rest % PACE_DIV else 0", ["paid.", "pace."], "-", "what was left is lost: a mark that is moved each slot is slower than one that is not")
 x("mp_left_kept", F, "  if gap * 2000 <= np then rest % PACE_DIV else rest", "  rest", ["paid."], "-", "a mark that has arrived keeps the rest for later")
-x("mp_part_lost", F, "then rest % PACE_DIV else rest", "then 0 else rest", ["pace."], "-", "a price of a few hundred units never moves")
+x("mp_part_lost", F, "then rest % PACE_DIV else rest", "then 0 else rest", ["long.something-was-left"], "-", "a price of a few hundred units never moves")
 x("mp_not_less", F, "then room - went * PACE_DIV else 0", "then room else 0", ["paid.", "pace."], "-", "the way that the mark has gone is not taken off")
 x("mp_over_full", F, "(if left + mark * paid < most then left + mark * paid else most)", "(left + mark * paid)", ["paid.", "pace."], "-", "the rests of several payments come together")
 x("mp_down", F, "  else (if mark - target < room then target else mark - room)", "  else target", ["pace.", "short."], "-", "a falling mark has no limit")
@@ -607,7 +607,7 @@ x("ps_source_60", O, "    storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSource
 def y(name, *a): o(name, *a, prog=RULE)
 y("ps_age_wide", "  if curSlot - pub > age then return 2\n", "  if curSlot - pub > age + 1 then return 2\n", ["HALT.runs.", "AGAIN.age.", "UNDER.user."], "1052", "one slot older")
 y("ps_none", *drop("  if raw == 0 then return 1"), ["PUSH.", "FEED."], "1052", "a feed that has no price yet")
-y("ps_max", *drop("  if raw > MAX_PRICE then return 1"), ["STR.absurd-price"], "1047", "a price outside of the arithmetic")
+x("ps_max", F, *drop("  if raw > MAX_PRICE then return 1"), ["unsure.absurd."], "973", "a price outside of the arithmetic")
 y("ps_future", *drop("  if pub > curSlot then return 1"), ["PUSH."], "1052", "a price from a slot that has not been")
 y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3"), ["unsure."], "965", "a price that the pushers do not agree on"); SUITE_OF["ps_unsure"] = CWAITS
 # ops 16, 21 and 23 leave out who has nothing to do, without an error and without a trace
@@ -673,8 +673,8 @@ v("pg_relay_set", F, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + 
 
 v("pf_oldest", P, "let pubS ← kthNewestU (buf + Scr.aSlots) nA k", "let pubS ← kthNewestU (buf + Scr.aSlots) nA nA", ["N1.", "N3.", "N5."], "-", "one silent pusher makes a fresh price look old: closes that need a new price are refused")
 v("pf_newest", P, "let pubS ← kthNewestU (buf + Scr.aSlots) nA k", "let pubS ← kthNewestU (buf + Scr.aSlots) nA 1", ["N2.", "N3."], "-", "one pusher alone makes an old price look new")
-v("pf_outsider", P, *drop("  if !(withinU band m price) then return 0"), ["O1.the-third", "O2."], "-", "a robot that disagrees renews what two others said long ago: one false agreement moves the mark by 5 to 9 % (aw8-c43-a)")
-v("pf_again", P, *drop("  if pubS <= (← loadU64 fd OracleAdapter.FeedOff.publishSlot) then return 0"), ["O3."], "-", "one robot alone renews what the others said long ago")
+v("pf_outsider", P, *drop("  if !(withinU band m price) then return 0"), ["O6.after-a-pause"], "-", "a robot that disagrees writes the price that two others made before it, with the time of now")
+v("pf_again", P, *drop("  if pubS <= (← loadU64 fd OracleAdapter.FeedOff.publishSlot) then return 0"), ["O3."], "-", "a robot renews what others said long ago: one false agreement moves the mark by 5 to 9 % (aw8-c43-a)")
 v("pf_agreed_now", P, "  storeU64 fd FeedOff.lastAggSlot pubS", "  storeU64 fd FeedOff.lastAggSlot nowSlot", ["O4.the-slot"], "-", "the mark is paid for slots in which only one robot had posted")
 v("pf_limit_now", P, "    limitFeed fd (← loadU64 fd OracleAdapter.FeedOff.publishSlot)", "    limitFeed fd nowSlot", ["O4.the-slot"], "-", "the limited price counts slots in which only one robot had posted")
 v("pf_least", P, "def LIM_LEAST        : UInt64 := 10", "def LIM_LEAST        : UInt64 := 9", ["Z1.", "Z2.", "Z3."], "-", "the limited price of a fallen token never moves again")

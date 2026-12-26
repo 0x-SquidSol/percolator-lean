@@ -109,7 +109,7 @@ const opens = (W: UserWorld, id: string, u: User, a: Owner, want: boolean) => { 
 }
 // ================================================================ an agreement is as old as those who agree: nobody else's post renews its price, slot, time, count or limit (aw8-c43-a)
 {
-  const { W } = world(), feed = W.newFeed(CAP), all = () => { const f = W.feedOf(feed); return [f.price, f.conf, f.publishSlot, f.lastAggSlot, f.aggTime, f.aggCount, f.limPrice, f.limSlot].join(" "); };
+  const { W, G, pf } = world(), feed = W.newFeed(CAP), all = () => { const f = W.feedOf(feed); return [f.price, f.conf, f.publishSlot, f.lastAggSlot, f.aggTime, f.aggCount, f.limPrice, f.limSlot].join(" "); };
   const third = (v: () => bigint) => { const was = all(); let moved = 0; for (let i = 0; i < 10; i++) { W.wait(6); W.posts(feed, [null, null, v()]); if (all() !== was) moved++; } return moved; };
   let up = false; W.all(feed, P0); W.wait(40); W.posts(feed, [P0 * 10n, P0 * 10n, null]); const first = all(); check("O1.two-agree-on-a-false-price", W.feedOf(feed).price === P0 * 10n && W.feedOf(feed).publishSlot === W.slot);
   check("O1.the-third-goes-on-with-the-truth", third(() => P0) === 0, `${first} became ${all()}`);
@@ -118,6 +118,8 @@ const opens = (W: UserWorld, id: string, u: User, a: Owner, want: boolean) => { 
   W.wait(200); W.posts(feed, [P0, null, null]); const older = W.slot; W.wait(9); W.posts(feed, [null, P0, null]); const f = W.feedOf(feed);
   check("O4.the-slot-is-the-one-of-the-older-of-the-two", f.publishSlot === older && f.lastAggSlot === older && f.limSlot === older, `${f.publishSlot} ${f.lastAggSlot} ${f.limSlot} for ${older}`); check("O4.the-time-is-the-clock", f.aggTime === W.ts, `${f.aggTime}`);
   W.wait(6); W.posts(feed, [null, null, P0]); check("O5.each-that-goes-on-renews-it", W.feedOf(feed).publishSlot === older + 9n);
+  const pause = (on: boolean) => W.must(PF.setPause(pf, { signer: G.publicKey, feeds: [feed], on }), [G]); W.wait(200); pause(true); W.wait(5); W.posts(feed, [P0, P0, null]); pause(false); W.wait(5); W.posts(feed, [null, null, P0 * 2n]); // two agreed during a pause
+  check("O6.after-a-pause-no-price-by-one-that-disagrees", W.feedOf(feed).price === 0n, all()); W.wait(5); W.posts(feed, [P0, null, null]); check("O6.but-by-one-that-agrees", W.feedOf(feed).price === P0 && W.feedOf(feed).publishSlot === W.slot - 10n, all());
 }
 { // three of five: two who post at chosen moments cannot hold the price back from the other three
   const { W, A, pf } = world(), keys = [0, 1, 2, 3, 4].map(() => Keypair.generate()), s = W.fresh(pf, PF.SET_SIZE); for (const k of keys) W.lamports(k.publicKey, 1_000_000_000);

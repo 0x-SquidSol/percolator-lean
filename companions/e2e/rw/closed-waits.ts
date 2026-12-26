@@ -99,6 +99,7 @@ section("accounts", () => {
 section("unsure", () => { // PushFeed itself takes no post that is less sure than 1 %; the rule stands behind it: over 2 % a price moves nothing and closes nobody
   const { W, p } = start(), feed = p.src.key, a = take(W, p, true, 40n * U); W.settle(); W.wait(14); W.all(feed, 100_400_000n); stop(W, p); ok("unsure.op21", W.closeWinner(a)); stop(W, p, false);
   const conf = (x: bigint) => W.patch(feed, (b: Buffer) => b.writeBigUInt64LE(x, 16)), px = W.feedOf(feed).price as bigint, m = W.markOf(p); conf((px * 2n) / 100n + 1n); no("unsure.the-relay", crank(W, p), 965); no("unsure.op16", W.settleAsk(a), 1052); check("unsure.nothing-moved", W.markOf(p) === m && W.size(p, a) === 40n * U);
+  conf(0n); W.patch(feed, (b: Buffer) => b.writeBigUInt64LE(10n ** 12n + 1n, 8)); no("unsure.absurd.the-relay", crank(W, p), 973); no("unsure.absurd.op16", W.settleAsk(a), 1052); W.patch(feed, (b: Buffer) => b.writeBigUInt64LE(px, 8));
   conf((px * 2n) / 100n); ok("unsure.at-the-limit", crank(W, p)); ok("unsure.at-the-limit.op16", W.settleAsk(a)); check("unsure.closed", W.size(p, a) === 0n); });
 
 section("pace", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle();
@@ -144,7 +145,16 @@ section("paid", () => { for (const up of [true, false]) { const t = `paid.${up ?
   { const { W, p } = start(500_000n * U), feed = p.src.key; const m = W.markOf(p) as bigint; for (let i = 0; i < 15; i++) { W.wait(6); W.all(feed, m); W.wait(1); crank(W, p); } take(W, p, up, 20n * U); W.settle(); W.wait(4); W.posts(feed, [far(m), far(m), null]); for (let i = 0; i < 20; i++) { W.wait(1); crank(W, p); } // the first position
     const x = slots(W, p, m); check(`${t}.first-position.the-empty-time-does-not-count`, x > 1 && x <= 12 + S, `${x.toFixed(1)} slots`); }
   { const { W, p, feed, m } = quiet(); W.patch(p.l.oracleCfg.publicKey, (b: Buffer) => { b.writeBigUInt64LE(W.slot, 216); b.writeBigUInt64LE(m * 150n, 224); }); W.wait(6); W.all(feed, far(m)); for (let i = 0; i < 20; i++) { W.wait(1); crank(W, p); } // the words as an earlier relay left them
-    const x = slots(W, p, m); check(`${t}.words-of-before.at-most-25`, x <= 25 + S + 1, `${x.toFixed(1)} slots`); } } });
+    const x = slots(W, p, m); check(`${t}.words-of-before.at-most-25`, x <= 25 + S + 1, `${x.toFixed(1)} slots`); }
+  { const { W, p, feed, m } = quiet(); W.wait(6); W.all(feed, far(m)); crank(W, p); for (let i = 0; i < 5; i++) { W.wait(5); W.all(feed, far(m)); } crank(W, p); const y = W.markOf(p) as bigint; W.wait(25); W.all(feed, far(m)); crank(W, p); const z = W.markOf(p) as bigint; // two full payments, the first not used up
+    for (let i = 0; i < 12; i++) { W.wait(2); crank(W, p); } const x = slots(W, p, y); check(`${t}.rest-and-payment.together-at-most-25`, z !== y && x > 20 && x <= 25 + S, `${x.toFixed(1)} slots, the first step to ${f(z)}`); }
+  { const { W, p, feed, m } = quiet(); W.wait(6); W.all(feed, far(m)); W.wait(1); crank(W, p); const y = W.markOf(p) as bigint, seen = cfgOf(W, p).paceSlot as bigint; W.all(feed, far(m)); crank(W, p); // the mark has moved in this slot: a second crank in it spends nothing
+    check(`${t}.same-slot.spends-nothing`, y !== m && seen === W.slot - 1n && W.feedOf(feed).lastAggSlot === W.slot && cfgOf(W, p).paceSlot === seen && W.markOf(p) === y, `${seen} -> ${cfgOf(W, p).paceSlot}`); }
+  { const { W, p } = start(), feed = p.src.key, m = W.markOf(p) as bigint, seen = () => cfgOf(W, p).paceSlot as bigint; take(W, p, up, 40n * U); W.settle(); stop(W, p); for (let i = 0; i < 5; i++) { W.wait(6); W.all(feed, far(m)); W.wait(4); crank(W, p); } const end = W.slot as bigint, held = W.markOf(p) === m && seen() === end; stop(W, p, false); // the wait ends 4 slots after the last agreement
+    W.wait(1); crank(W, p); check(`${t}.after-the-wait.nothing-is-paid`, held && W.markOf(p) === m, `${held} ${f(m)} -> ${f(W.markOf(p))}`); check(`${t}.after-the-wait.its-slots-stay-unpaid`, seen() === end, `${end} -> ${seen()}`);
+    W.wait(3); W.all(feed, far(m)); crank(W, p); const x = slots(W, p, m); check(`${t}.after-the-wait.the-next-pays-from-its-end`, x > 3 && x <= 4 + S, `${x.toFixed(1)} slots`); }
+  { const { W, p } = start(500_000n * U), feed = p.src.key; let m = W.markOf(p) as bigint; for (let i = 0; i < 5; i++) { W.wait(6); W.all(feed, m); crank(W, p); } W.wait(20); m = (m * 1004n) / 1000n; W.all(feed, m); crank(W, p); const moved = W.markOf(p) as bigint; take(W, p, up, 20n * U); W.settle(); W.wait(2); W.all(feed, far(moved)); // the last move of the empty market is paid for as well
+    for (let i = 0; i < 12; i++) { crank(W, p); W.wait(1); } const x = slots(W, p, moved); check(`${t}.first-position.the-empty-market-has-spent-it`, x > 1 && x <= 3 + S, `${x.toFixed(1)} slots, the mark was ${f(moved)}`); } } });
 
 // Who the mark waits for may be broke at it, though not at the price: op 21 refuses such a seat (107). Then op 22 ends the wait, which anybody may send, and the last trader gets out (seed 122 of orders-fuzz)
 section("shut", () => { for (const rich of [true, false]) {
