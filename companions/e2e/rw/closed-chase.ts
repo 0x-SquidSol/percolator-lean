@@ -1,6 +1,7 @@
 /** One person holds both sides of a user's market and chooses every post, and the keeper looks only every KEEP slots. The pool is brought to its stop (PA of its money leaves early). Then, again and again: a part PB of the shorts
  *  leaves right after a look, at the mark, and the pushers agree on the price that they had held back (a tenth further), so the pool holds that part over the jump until the next look; at the end of the run all the rest leaves so.
- *  From aw5-c38-b-0126 (its aw5-both-max.ts). KEEPS, RUN (times the price), PA, PB, REGROW (side's worth against the pool before a part leaves), SEATS, LOG. */
+ *  From aw5-c38-b-0126 (its aw5-both-max.ts). KEEPS, RUN (times the price), PA, PB, REGROW (side's worth against the pool before a part leaves), SEATS, LOG,
+ *  GAP (slots between two agreements: 25, since one agreement pays for 25 slots of the mark's way at most). */
 // @ts-ignore
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
@@ -13,7 +14,7 @@ const abs = (x: bigint) => (x < 0n ? -x : x);
 
 const E0 = BigInt(N("E0", 50_000)) * U, P0 = 100n * U;
 const RUN = N("RUN", 100);
-const PA = N("PA", 0.16), PB = N("PB", 0.12), REGROW = N("REGROW", 0.48), SEATS = N("SEATS", 1), LOG = N("LOG", 0);
+const PA = N("PA", 0.16), PB = N("PB", 0.12), REGROW = N("REGROW", 0.48), SEATS = N("SEATS", 1), LOG = N("LOG", 0), GAP = N("GAP", 25);
 
 for (const KEEP of list("KEEPS", "1,25,50,75")) {
   const W: any = new OrderWorld();
@@ -38,7 +39,7 @@ for (const KEEP of list("KEEPS", "1,25,50,75")) {
   const big = (l: Seat[]) => [...l].sort((a, b) => (abs(size(b)) > abs(size(a)) ? 1 : -1))[0];
   const val = (q: bigint) => Number((abs(q) * mark()) / U) / Number(pool());
   const lossOf = () => (1 - Number(pool()) / Number(start)) * 100;
-  const crank = () => { for (let c = 0; c < 20 && W.markOf(p) !== lim(); c++) W.send(W.priceIxs(p.l)); };
+  const crank = () => { if (W.markOf(p) !== W.feedOf(feed).price) W.send(W.priceIxs(p.l)); }; // one in a slot: a second one moves nothing
   const two = () => {
     for (let i = 0; i < 2 * SEATS + 2 && W.over(p) > 0n; i++) {
       const a = big(longs), b = big(shorts);
@@ -74,7 +75,7 @@ for (const KEEP of list("KEEPS", "1,25,50,75")) {
   const postOne = (v: bigint) => { W.posts(feed, [0, 1, 2].map((k) => (k === who ? v : null))); who = (who + 1) % 3; };
   // Use W.all(feed, v) when we want guaranteed agreement regardless of 3rd pusher's stale post!
   const agreeAll = (multBps = 11500n) => {
-    const v = (lim() * multBps) / 10000n;
+    const up = (lim() * multBps) / 10000n, far = mark() * 5n, v = up < far ? up : far; // not up to PushFeed's highest price, where the mark would stop
     W.all(feed, v);
     lastAgg = now();
     crank();
@@ -96,7 +97,7 @@ for (const KEEP of list("KEEPS", "1,25,50,75")) {
   // Phase 1: push pool past 20% stop
   leave((BigInt(Math.floor(PA * Number(pool()))) * U) / mark());
   while (!W.book(p).closeWinners && mark() < top) {
-    toSlot(lastAgg + 150);
+    toSlot(lastAgg + GAP);
     agreeAll(11500n);
   }
   stopAt = `stop@x${(Number(mark())/1e8).toFixed(1)}(${lossOf().toFixed(1)}%)`;
@@ -105,19 +106,19 @@ for (const KEEP of list("KEEPS", "1,25,50,75")) {
   // Phase 2: slice-and-jump right after each keeper look
   let iters = 0;
   const finalMark = (top * 85n) / 100n;
-  while (mark() < top && sum(shorts) > 0n && iters++ < 1000) {
+  while (mark() < top && sum(shorts) > 0n && iters++ < 20_000) {
     if (pos() !== 0n) {
-      if (!W.book(p).closeWinners) { toSlot(lastAgg + 150); agreeAll(11500n); }
+      if (!W.book(p).closeWinners) { toSlot(lastAgg + GAP); agreeAll(11500n); }
       toSlot(nextLook);
       continue;
     }
     if (val(sum(shorts)) < REGROW) {
-      toSlot(lastAgg + 150);
+      toSlot(lastAgg + GAP);
       agreeAll(11500n);
       continue;
     }
-    // Wait until 150 slots banked AND land right on a keeper look
-    const ready = Math.max(now(), lastAgg + 150);
+    // Wait until the next agreement pays in full AND land right on a keeper look
+    const ready = Math.max(now(), lastAgg + GAP);
     while (nextLook < ready) toSlot(nextLook);
     toSlot(nextLook); // keeper JUST ran; nextLook is now now() + KEEP
     if (val(sum(shorts)) < REGROW || pos() !== 0n) continue;
@@ -129,7 +130,7 @@ for (const KEEP of list("KEEPS", "1,25,50,75")) {
     leave(chunk);
     if (KEEP >= 3) {
       tick1();
-      agreeAll(11500n); // Banked +10%
+      agreeAll(11500n); // what it pays
       const m1 = mark();
       if (KEEP >= 10 && now() < nextLook - 1) {
         toSlot(nextLook - 1);

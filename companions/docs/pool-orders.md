@@ -107,10 +107,10 @@ A person who holds the winning side and has their own thin seats closed that way
 
 | the keeper looks | the pool lost in all | the seat |
 |---|---|---|
-| every 1, 10, 25, 40, 50, 60 or 75 slots | 16.6 % | closed at the first look with a price that counts |
-| at random, 5 to 75 slots apart | 16.6 % | the same |
-| every 10 or 25 slots, and once not for 250 (60 s) | 16.6 % | the same |
-| every 76 or 90 slots | 16.6 % | **still open when the run ended: each look comes when the price is too old again, so the mark stands** |
+| every 1, 10, 25, 40, 50, 60 or 75 slots | 16.4 % | closed at the first look with a price that counts |
+| at random, 5 to 75 slots apart | 16.4 % | the same |
+| every 10 or 25 slots, and once not for 250 (60 s) | 16.4 % | the same |
+| every 76 or 90 slots | 16.7 % | **still open when the run ended: each look comes when the price is too old again, so the mark stands** |
 
 Nobody closes at all: the pool lost 16.5 % after ten minutes (`closed-waits.ts`, "alone"). Its book forgets a tenth of its money a day, though, so without any close the mark creeps on, at most as fast as that.
 
@@ -174,25 +174,26 @@ leaves with one side in parts, while the price goes on (pool 50,000). The larges
 
 | the price goes to | keeper late by | one seat a side | two | five |
 |---|---|---|---|---|
-| x100, x300 | 0 slots | 0.0 % | 1.4 % | 4.9 % |
-| the same | 18 slots | 0.1 % | 2.0 % | 6.3 % |
-| the same | 27 slots | 0.1 % | 2.2 % | 7.0 % |
-| the same | 297 slots | 0.1 % | 2.7 % | 7.5 % |
+| x100, x300 | 0 slots | 0.0 % | 0.0 % | 1.5 % |
+| the same | 18 slots | 0.1 % | 0.1 % | 10.9 % |
+| the same | 27 slots | 0.1 % | 0.5 % | 2.8 % |
+| x10 | 27 slots | | | 11.9 % |
+| x100, x300 | 297 slots | 0.1 % | 12.4 % | 5.0 % |
 | x0.05 | 0 to 27 slots | 0.3 % | 0.3 % | 0.3 % |
 
 **Smaller or earlier parts cost the pool more, up to its stop:**
 
 | the losing side leaves | keeper on time | 27 slots late | 297 slots late |
 |---|---|---|---|
-| at the top, 7 seats a side | | 8.4 % | |
-| at the top, a seat in 40 parts, x100 and x300 | 12.8 % | 14.5 %, 14.4 % | |
+| at the top, 7 seats a side | | 7.1 % | |
+| at the top, a seat in 40 parts, x100 and x300 | 9.7 % | 17.1 %, 17.0 % | |
 | a first part early, the rest in many parts on the way up, x100 | 17.0 % | 17.0 % | 17.4 % |
-| the same, x1,000 | 17.1 % | 17.2 % | @S33K@ |
+| the same, x1,000 | 17.1 % | 17.2 % | 17.8 % |
 | the same, x6,000 | | 17.4 % | |
 | **the worst that we knew before:** the person also chooses when the pushers agree and leaves right after a look, x100 | 17.0 % | 17.0 % | 17.2 % |
 | the same, x1,000 | 17.2 % | 17.2 % | |
 
-(`orders-sides.ts`, `closed-swing.ts`, `closed-chase.ts`.) The last one took 31 % and 39 % before the mark waited. This is what we measured, not a limit that is proved. The settings of the attacker are those that took most, out of about 250 that were tried on earlier files. A keeper that leaves out op 23 costs the pool 8.0 to 8.2 % at x300 where it was 86 %.
+(`orders-sides.ts`, `closed-swing.ts`, `closed-chase.ts`.) The last one took 31 % and 39 % before the mark waited. This is what we measured, not a limit that is proved. The settings of the attacker are those that took most, out of about 250 that were tried on earlier files. The middle of the first table jumps about: what counts is where the mark stands when a part leaves, and a small change of the rhythm moves that. None is above what the stop allows: 16.7 %, and a little for each part that leaves after it. A keeper that leaves out op 23 costs the pool 6.8 % at x300 where it was 86 %.
 
 Proved (`pushes_take_a_tenth`, about rounds in which one side is opened within the size rule and the price moves; without funding, and for one side at a time): moves of up to 50 %, however many, however slow, with any number of wallets, take at most a tenth of the pool plus what the book forgets meanwhile. Measured on
 the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000):
@@ -312,7 +313,7 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a sixth (17.6 % at most in our runs with somebody who sends the closes, however late; 19.4 % with nobody at all; no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a sixth (17.8 % at most in our runs with somebody who sends the closes, however late; 19.4 % with nobody at all; no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
    **While a pool is at its stop the mark waits for the closes.** Until they are done nobody can open, and a trader on the losing side cannot close while the price is more than 10 % away. Seconds with a keeper; as long as the closes take without one.
    A market that somebody makes by hand in Core can have more than one pool: there the sender of `Crank` chooses which one is asked, and in a review the other pool lost all its money that way. The Launcher's markets take one pool, their creator's (`closed-onepool.ts`), and our app shows only those. A pool from before the priced orders is refused (984). Pools on public feeds have no book, so the mark never waits there.
