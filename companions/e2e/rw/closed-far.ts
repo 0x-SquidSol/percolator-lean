@@ -1,6 +1,6 @@
 /**
- * docs/closed-dex.md, 2j. One long and one short, the token runs away and the mark stays behind it all the way (AHEAD %), so op 23 closes nothing and both sides grow past half of the pool's money. The short has the margin
- * to live until the price is about DIE times what it was. The keeper sends ops 23, 21, 16 and 22 at every (LATE+1)th step of 9 slots. Who pays when the short gets thin? DIES, LATES, SEATS (shorts), AHEAD (100: the mark follows): lists.
+ * docs/closed-dex.md, 2j. One long and one short, the token runs away and the mark stays behind it all the way (AHEAD %), so op 23 closes only what is above the whole of the pool's money. The short has the margin to live until the
+ * price is about DIE times what it was. The keeper sends ops 23, 21, 16 and 22 at every (LATE+1)th step of 9 slots. Who pays when the short gets thin? DIES, LATES, SEATS (shorts), AHEAD (100: the mark follows): lists.
  */
 // @ts-ignore
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";

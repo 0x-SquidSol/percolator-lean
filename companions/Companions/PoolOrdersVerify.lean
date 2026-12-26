@@ -1183,13 +1183,13 @@ private theorem overOr0_ok {a b r : UInt64} {s t : SvmState} (h : overOr0 a b s 
     obtain ⟨e, es⟩ := bpure h; subst e; subst es
     exact ⟨rfl, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr c)⟩
 
-/-- **A side is cut to half of the pool's money only at a mark that has followed the source**: both ends of the source's price are at most a hundredth from it.
-    Otherwise it may be worth all of it (the divisor is 1), so a jump that the mark does not show yet is not handed from the seat that wins to the one that loses. -/
-theorem pairShare_ok {mark lo hi r : UInt64} {s t : SvmState} (h : pairShare mark lo hi s = .ok r t) : r = 1 ∨ r = POOL_SHARE ∧
+/-- **When the mark counts as having followed the source**: both ends of the source's price are at most a hundredth from it. Op 22 closes a seat that has Core's
+    margin at the mark only then (`isUnder`), and op 23 goes down to half of the pool's money only then. -/
+theorem markBehind_ok {mark lo hi r : UInt64} {s t : SvmState} (h : markBehind mark lo hi s = .ok r t) : r = 1 ∨ r = 0 ∧
     hi.toNat ≤ mark.toNat + mark.toNat * 100 / 10000 ∧ mark.toNat ≤ lo.toNat + mark.toNat * 100 / 10000 := by
   have e1 : ORDER_GAP.toNat = 100 := by decide
   have e2 : BPS_DEN.toNat = 10000 := by decide
-  unfold pairShare at h
+  unfold markBehind at h
   obtain ⟨most, s1, hm, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨-, em, -⟩ := (Math.mulDiv64_ok_iff ..).mp hm
   rw [e1, e2] at em
@@ -1206,6 +1206,20 @@ theorem pairShare_ok {mark lo hi r : UInt64} {s t : SvmState} (h : pairShare mar
     · rename_i c2
       have c2 : ¬ most.toNat < b.toNat := fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)
       exact .inr ⟨(bpure h).1, by omega⟩
+
+/-- **A side is cut to half of the pool's money only at a mark that has followed the source**: both ends of the source's price are at most a hundredth from it.
+    Otherwise it may be worth all of it (the divisor is 1), so a jump that the mark does not show yet is not handed from the seat that wins to the one that loses. -/
+theorem pairShare_ok {mark lo hi r : UInt64} {s t : SvmState} (h : pairShare mark lo hi s = .ok r t) : r = 1 ∨ r = POOL_SHARE ∧
+    hi.toNat ≤ mark.toNat + mark.toNat * 100 / 10000 ∧ mark.toNat ≤ lo.toNat + mark.toNat * 100 / 10000 := by
+  unfold pairShare at h
+  obtain ⟨b, s1, hb, h⟩ := (bind_ok_iff ..).mp h
+  have hb := markBehind_ok hb
+  split at h
+  · exact .inl (bpure h).1
+  · rename_i c
+    rcases hb with e | e
+    · subst e; exact absurd rfl c
+    · exact .inr ⟨(bpure h).1, e.2⟩
 
 /-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat's
     money goes. -/

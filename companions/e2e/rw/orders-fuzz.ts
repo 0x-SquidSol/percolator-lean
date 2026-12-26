@@ -39,7 +39,8 @@
  * 15 (the owner's wish has no clock of its own beside the pool's), 16 (nothing stays asked for after a close in part), 17 (op 22 asks the pool for the margin of its contracts and the seat's together),
  * 18 (op 23's price is not brought nearer for a seat that can hardly pay), 19 (a SetKey always ends a wish), 20 (a wish that stood beside a close by the pool is filled at any price), 21 (op 21 keeps the wish's older clock),
  * 22 (op 23 counts a gain that is not paid yet), 23 (op 21 starts the clock of the wish anew), 24 (the older wish waits for a price that is 15 slots younger than the pool's close),
- * 25 (the pool's close waits 15 slots, as an owner's wish), 26 (it takes no price over 60 slots), 27 (nor does op 23), 28 (op 21 passes again while the close still stands), 29 (the mark waits earlier) must fail; TRACE=1 prints the Core decisions.
+ * 25 (the pool's close waits 15 slots, as an owner's wish), 26 (it takes no price over 60 slots), 27 (nor does op 23), 28 (op 21 passes again while the close still stands), 29 (the mark waits earlier),
+ * 41 (op 23 goes down to half of the pool's money also while the mark is behind), 42 (op 22 closes a seat above Core's margin at any price) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -683,7 +684,7 @@ function world(run: number) {
       const e = at < ev.length && ev[at][4] === id8(x) ? ev[at] : null, pos = x.pos === 0n ? 0n : n, fail_ = (what: string) => fail(`${what}: seat ${x.name}, position ${pos}, money+gains ${E}, margin ${need}, pool ${pool}, event ${e ? e.slice(1, 4).join("/") : "none"} ${facts()}`);
       let want: "out" | "closed" | "broke", why = "", unsure = "";
       // under Core's maintenance margin at the mark the source saves no seat of a user's market (LIE 12: it does)
-      const floor = q.user && pos !== 0n && LIE !== 12 ? (abs(n) * m0 * core.parseMarket(W.data(market)).mmBps + U * 10_000n - 1n) / (U * 10_000n) : 0n, low = floor > 0n && E < floor;
+      const floor = q.user && pos !== 0n && LIE !== 12 ? (abs(n) * m0 * core.parseMarket(W.data(market)).mmBps + U * 10_000n - 1n) / (U * 10_000n) : 0n, low = floor > 0n && E < floor, behind = LIE !== 42 && abs(src.price - m0) > m0 / 100n;
       // the pool does not hold the other side of all of it: on a user's market it takes contracts over, if its money reaches the opening margin of all that it holds after that
       const takes = !(pool * pos < 0n && abs(pool) >= abs(pos)), t = core.parseMarket(W.data(market)), poolMoneyNow = h0!.equity + paid - coreFee, then = LIE === 17 ? abs(pool) + abs(pos) : pool * pos < 0n ? max0(abs(pos) - abs(pool)) : abs(pool) + abs(pos), poolMargin = then === 0n ? 0n : max(t.minMm, (then * m0 * t.imBps) / (U * 10_000n));
       // the margin, and Core's fee on what the pool opens by this, at the highest price of the band
@@ -694,6 +695,9 @@ function world(run: number) {
       if (!active) { want = "out"; why = "market-ended"; }
       else if (pos === 0n) { want = "out"; why = "no-position"; }
       else if (abs(rec) < abs(pos)) { want = "out"; why = "record-covers-less"; if (cut.has(m) && abs(pos) - abs(rec) <= 2n) unsure = "record"; }
+      // it has Core's margin at the mark and the mark has not followed the price: left alone (LIE 42: not so)
+      else if (!owesMore && floor > 0n && behind && abs(E - floor) <= 5n) { want = low ? "closed" : "out"; why = "floor"; unsure = "floor"; }
+      else if (!owesMore && floor > 0n && behind && !low && E < need) { want = "out"; why = "mark-behind"; }
       else if (!owesMore && floor > 0n && abs(E - floor) <= 5n && E + up >= need - 5n) { want = low ? "closed" : "out"; why = "floor"; unsure = "floor"; }
       else if (!owesMore && !low && abs(E + up - need) <= 5n) { want = E + up >= need ? "out" : "closed"; why = "margin"; unsure = "margin"; }
       else if (!owesMore && !low && E + up >= need) { want = "out"; why = E < need ? "healthy-at-the-source" : "healthy"; if (E < need) uSpared++; }
@@ -1128,7 +1132,7 @@ function world(run: number) {
 const t0 = Date.now();
 /** has the test tried enough of each thing to say something about it? */
 const enough = () => { const [rl, rr] = counts.restFill ?? [0, 0], [cl, cr] = counts.cancelResting ?? [0, 0]; return twoLanded > 0 && twoRefused > 0 && landedFills > 80 && (seen["settle-filled"] ?? 0) > 1 && (seen.replays ?? 0) > 2 && rl > 8 && rr > 40 && cl > 10 && cr > 0
-  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "two-while-the-mark-is-behind", "near-only", "pools-close-at-an-old-price", "pools-close-at-a-known-price", "old-wish-kept", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0; };
+  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "two-while-the-mark-is-behind", "near-only", "pools-close-at-an-old-price", "pools-close-at-a-known-price", "old-wish-kept", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0 && (uWhy["mark-behind"] ?? 0) > 0; };
 // a seed that has not gets up to fourteen more lives
 for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && !enough() && run < RUNS + 14)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
 

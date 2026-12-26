@@ -1436,10 +1436,19 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   if (← hasBook cData mData) == 0 then return mm
   return mm + (← overOr0 (← loadU64 mData MktOff.imBps) mm) / 4
 
+/-- 1 while the mark has not followed the source: one end of the source's price is more than `ORDER_GAP` from the mark. -/
+@[noinline] def markBehind (mark lo hi : UInt64) : SolanaM UInt64 := do
+  let most ← mulDiv64 mark ORDER_GAP BPS_DEN
+  if most < (← overOr0 hi mark) then return 1
+  if most < (← overOr0 mark lo) then return 1
+  return 0
+
 /-- 1 if the money and the gains of a seat do not reach the margin `line` of its position, at the mark and at the source's price as well: the mark follows a
     jump slowly, and nobody loses a position for a price that is over. On a user's market (the line is above Core's) the source counts only while the
     seat has Core's maintenance margin at the mark: whoever lifts the token's price for a moment before every call would else keep a seat open until it
-    is broke and the buffer pays. `st`: from `settledNow`. -/
+    is broke and the buffer pays. And a seat that has Core's margin at the mark is not closed at all while the mark is behind (`markBehind`): the close takes all of
+    its money at the source's price, and that price was not good enough yet to bring the mark there (aw9-profit-1226-3). A limit of the price instead would
+    let it out at an old mark in a crash. It waits until the mark has followed, or until it is under Core's margin. `st`: from `settledNow`. -/
 @[noinline] def isUnder (mData tData st q : Ptr) (line : UInt64) : SolanaM UInt64 := do
   let mid ← loadU64 mData MktOff.marketId
   let long ← legLong tData mid
@@ -1448,6 +1457,7 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   let mm ← loadU64 mData MktOff.mmBps
   if mm < line then
     if (← overOr0 (← loadU64 st 8) (← loadU64 st 16)) < (← sideMarginAdl mData long qty mark mm) then return 1
+    if (← markBehind mark (← loadU64 q 0) (← loadU64 q 8)) == 1 then return 0
   let need ← sideMarginAdl mData long qty mark line
   let all := satAdd (← loadU64 st 8) (← aheadBy mData q qty long)
   if need <= (← overOr0 all (← loadU64 st 16)) then return 0
@@ -1643,9 +1653,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
     loses, and whoever sends op 23 names both; so it does not go to half then. But whoever keeps the price ahead of the mark may not stop it for good either: a side
     that outgrows the pool could not be taken over by it any more when its seats get thin, and the loss buffer would pay. -/
 @[noinline] def pairShare (mark lo hi : UInt64) : SolanaM UInt64 := do
-  let most ← mulDiv64 mark ORDER_GAP BPS_DEN
-  if most < (← overOr0 hi mark) then return 1
-  if most < (← overOr0 mark lo) then return 1
+  if (← markBehind mark lo hi) == 1 then return 1
   return POOL_SHARE
 
 /-- The contracts by which the larger side is worth more than its part of the pool's money (`share`: `pairShare`). -/
