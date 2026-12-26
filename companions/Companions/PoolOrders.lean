@@ -1626,7 +1626,7 @@ A seat with enough margin is left out and does not refuse the transaction, so no
 
 A pool with as many longs as shorts holds nothing, so its book sees no loss however far the price runs. But when one side leaves, the pool takes its place at
 the price of that moment, and a covered close has no limit of size: closing always works. So the limit is on what there is to take over. No side of a user's
-market stays worth more than half of the pool's money (`POOL_SHARE`): what is above is closed against a seat of the other side, in one Core trade in which the
+market stays worth more than half of the pool's money (`POOL_SHARE`; all of it while the mark is behind, `pairShare`): what is above is closed against a seat of the other side, in one Core trade in which the
 pool has no part. A side opens at a fifth of the pool at most, so this begins when the price has run to more than twice what it was. -/
 
 /-- The contracts that the seats of one side hold. The sum of the records may be too high after Core closed a broke seat, so it counts at most what the side
@@ -1638,10 +1638,20 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   if (← legLong lpData mid) == long then lowerOf recs (← overOr0 oi (← legPosMag lpData mData mid))
   else lowerOf recs oi
 
-/-- The contracts by which the larger side is worth more than its part of the pool's money. -/
-@[noinline] def sideOver (cData mData lpData : Ptr) : SolanaM UInt64 := do
+/-- The part of the pool's money that a side may be worth, as a divisor: half (`POOL_SHARE`) while the mark has followed the source, that is, both its ends are at most
+    `ORDER_GAP` from the mark; all of it (1) while the mark is behind. A close near an old mark hands the jump on that part from the seat that wins to the one that
+    loses, and whoever sends op 23 names both; so it does not go to half then. But whoever keeps the price ahead of the mark may not stop it for good either: a side
+    that outgrows the pool could not be taken over by it any more when its seats get thin, and the loss buffer would pay. -/
+@[noinline] def pairShare (mark lo hi : UInt64) : SolanaM UInt64 := do
+  let most ← mulDiv64 mark ORDER_GAP BPS_DEN
+  if most < (← overOr0 hi mark) then return 1
+  if most < (← overOr0 mark lo) then return 1
+  return POOL_SHARE
+
+/-- The contracts by which the larger side is worth more than its part of the pool's money (`share`: `pairShare`). -/
+@[noinline] def sideOver (cData mData lpData : Ptr) (share : UInt64) : SolanaM UInt64 := do
   let eq ← poolWorth mData lpData (← loadU64 cData CfgOff.marketId)
-  let most ← perOne (eq / POOL_SHARE) (← loadU64 mData MktOff.markPrice)
+  let most ← perOne (eq / share) (← loadU64 mData MktOff.markPrice)
   let l ← overOr0 (← heldBy cData mData lpData true) most
   let s ← overOr0 (← heldBy cData mData lpData false) most
   if l < s then return s
@@ -1656,7 +1666,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   sideWorth mData long (← clampRec (AccountView.dataPtr rec_) tData mid)
 
 /-- The contracts that a long and a short seat close against each other now. -/
-@[noinline] def pairQty (c t : Ptr) : SolanaM UInt64 := do
+@[noinline] def pairQty (c t : Ptr) (share : UInt64) : SolanaM UInt64 := do
   let mkt : AccountView := ← loadU64 c 16
   let lp : AccountView := ← loadU64 c 24
   let rcfg : AccountView := ← loadU64 c 40
@@ -1667,7 +1677,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   let mid ← loadU64 cData CfgOff.marketId
   let a ← pairPart mData t mid true
   let b ← pairPart mData (t + 24) mid false
-  lowerOf (← sideOver cData mData (AccountView.dataPtr lp)) (← lowerOf a b)
+  lowerOf (← sideOver cData mData (AccountView.dataPtr lp) share) (← lowerOf a b)
 
 /-- Their price: the source's, but at most `ORDER_GAP` from the mark. What one of them gets by it the other pays. So whoever pushes the token's price for a
     moment wins no more than that hundredth, and only on what is above the limit. `q`: the source's lowest and highest price. -/
@@ -1676,14 +1686,6 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   if mark < lo then nearer mark lo most true
   else if hi < mark then nearer mark hi most false
   else return mark
-
-/-- 1 while the mark has followed the source: both its ends are at most `ORDER_GAP` from the mark, as for an opening. After a jump the mark is behind; a close
-    near it would then hand the jump on that part from the seat that wins to the one that loses, and whoever sends op 23 names both. -/
-@[noinline] def pairNow (mark lo hi : UInt64) : SolanaM UInt64 := do
-  let most ← mulDiv64 mark ORDER_GAP BPS_DEN
-  if most < (← overOr0 hi mark) then return 0
-  if most < (← overOr0 mark lo) then return 0
-  return 1
 
 /-- The same, but never further from the mark than the money of the seat that pays goes (`payMost`): one that has nearly nothing left is closed at the mark, not
     refused. Without the gains that the market owes it: Core does not count them either until all that owe them are settled, and nobody has to do that first. -/
@@ -1707,19 +1709,17 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   endIfFlat (AccountView.dataPtr seat) tData mid
   log64 EVT_UNDER 3 px qty (← loadU64 (AccountView.dataPtr seat) SeatOff.pfl)
 
-/-- Op 23 `CloseTwo`, the accounts of op 22 with two seats, a long one and then a short one, data `[23]` (anybody). Nothing to close is no error, nor a mark that
-    is behind (`pairNow`). -/
+/-- Op 23 `CloseTwo`, the accounts of op 22 with two seats, a long one and then a short one, data `[23]` (anybody). Nothing to close is no error. -/
 @[noinline] def closeTwo (source rcfg : AccountView) (progId c : Ptr) (n : UInt64) : SolanaM Unit := do
   SolanaM.require (n == 14) Err.invalidInstructionData
   let t ← stackAlloc 48
   let r ← noteSeat source rcfg progId t 0
   let _ ← noteSeat r rcfg progId t 24
-  let qty ← pairQty c t
-  if qty == 0 then return ()
   let mkt : AccountView := ← loadU64 c 16
   let mData := AccountView.dataPtr mkt
   let mark ← loadU64 mData MktOff.markPrice
-  if (← pairNow mark (← loadU64 c 56) (← loadU64 c 64)) == 0 then return ()
+  let qty ← pairQty c t (← pairShare mark (← loadU64 c 56) (← loadU64 c 64))
+  if qty == 0 then return ()
   let px ← pairNear mData t mark (← pairPx mark (← loadU64 c 56) (← loadU64 c 64)) qty
   cpiPairTrade c t qty px
   let cData := AccountView.dataPtr rcfg

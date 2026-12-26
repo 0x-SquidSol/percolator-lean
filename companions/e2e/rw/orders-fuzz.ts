@@ -847,15 +847,15 @@ function world(run: number) {
     if (a === b) no.push({ why: "twice", code: null });
     if (!q.user) no.push({ why: "not-a-user-market", code: "idle" });
     if (status !== 0) no.push({ why: "wind-down", code: "idle" });
-    if (LIE !== 41 && !src.old && abs(src.price - m0) > m0 / 100n) no.push({ why: "mark-behind", code: "idle" });
+    const behind = !src.old && abs(src.price - m0) > m0 / 100n, part = behind && LIE !== 41 ? 1n : 2n; // the mark has not followed: only what is above all of the pool's money, else what is above half
     if (!(a.pos > 0n && b.pos < 0n)) no.push({ why: "wrong-side", code: "idle" });
     const recA = a.m === m ? abs(recFor(a)) : 0n, recB = b.m === m ? abs(recFor(b)) : 0n;
     if (a.pos > 0n && b.pos < 0n && (recA === 0n || recB === 0n)) no.push({ why: "no-record", code: "idle" });
     const held = open().filter((y) => y.m === m), longs = held.reduce((v, y) => v + max0(y.pos), 0n), shorts = held.reduce((v, y) => v + max0(-y.pos), 0n);
-    const h0 = health(p, p.lp), money = exact ? poolMoney(m) + (W.owed(p) as bigint) : (h0.equity as bigint), half = (max0(money) * U) / (2n * m0), over = max(longs, shorts) - half;
+    const h0 = health(p, p.lp), money = exact ? poolMoney(m) + (W.owed(p) as bigint) : (h0.equity as bigint), half = (max0(money) * U) / (part * m0), over = max(longs, shorts) - half;
     const tol = exact ? 3n : half / 1_000n + 3n;
     let unsure = false;
-    if (over <= -tol) no.push({ why: "nothing-over", code: "idle" }); else if (over <= tol) unsure = true;
+    if (over <= -tol) no.push({ why: behind ? "nothing-over-while-behind" : "nothing-over", code: "idle" }); else if (over <= tol) unsure = true;
     const small = min(abs(a.pos), abs(b.pos)), qty = LIE === 10 ? small : min(min(small, max0(over)), min(recA, recB));
     const lo = m0 - m0 / 100n, hi = m0 + m0 / 100n, wide = max(lo, min(hi, src.price));
     const E0 = [a, b].map((y) => health(M(y).p, y.s.pfl).equity as bigint), unpaid = [a, b].map((y) => max0(owedTo(y.s.pfl) + (health(M(y).p, y.s.pfl).legs.reduce((v: bigint, l: any) => v + l.unsettledPnl, 0n) as bigint))), payer = wide < m0 ? a : b, tm = core.parseMarket(W.data(market)), /* its money; what the market owes it does not count, settled or not, until it is paid */ owes = E0[payer === a ? 0 : 1] - (LIE === 22 ? 0n : unpaid[payer === a ? 0 : 1]), left_ = max0(abs(payer.pos) - qty), stays = left_ === 0n ? 0n : max(tm.minMm, (left_ * m0 * tm.mmBps) / (U * 10_000n)), can = qty > 0n ? (max0(owes - stays) * U) / qty : 0n, tight = wide !== m0 && can < abs(wide - m0) && LIE !== 18, price = tight ? (wide < m0 ? m0 - can : m0 + can) : wide, near2 = tight ? (6n * U + tol * m0) / max(qty, 1n) + 2n : 1n;
@@ -880,7 +880,7 @@ function world(run: number) {
     trade(a, -got, px); trade(b, got, px);
     for (const y of [a, b]) if (y.pos === 0n) { y.entry = 0n; if (y.wish) { note("two-ends-a-wish"); y.wish = null; } note("two-takes-a-whole-seat"); }
     if (wishes && (a.wish || b.wish)) note("two-leaves-a-wish-open");
-    if (got < small) note("two-closes-only-the-part-over-half");
+    if (got < small) note(behind ? "two-closes-only-the-part-over-all" : "two-closes-only-the-part-over-half"); if (behind) note("two-while-the-mark-is-behind");
     if (lpSize(m) !== size0) fail(`closeTwo moved the pool's position from ${size0} to ${lpSize(m)} ${facts}`);
     if (abs((health(p, p.lp).equity as bigint) - (h0.equity as bigint)) > 2n) fail(`closeTwo moved the pool's money from ${h0.equity} to ${health(p, p.lp).equity} ${facts}`);
     // the rules do not say whether this looks at the book: where it did, the figure has to be the model's
@@ -901,7 +901,7 @@ function world(run: number) {
     else if (how === 3) { const other = open().filter((x) => x.m !== m); if (other.length) closeTwo(m, a, pick(other)); }
     else if (how === 4) closeTwo(m, pick(there), pick(there));
     else if (how === 5 && !mk.some((y) => y.stopped === " retired")) { W.wait(q.user ? 62 + rnd(20) : 160 + rnd(60)); closeTwo(m, a, b); tick(1); }
-    else { if (how < 9 && !q.stopped) { const t = mark(m); postOnly(q, (t * BigInt(pick([94, 97, 99, 101, 103, 106]))) / 100n); } if (rnd(8) === 0 && !a.wish) ask(a, { qty: MAX, worst: 0n, signer: a.s.kp }); closeTwo(m, a, b); }
+    else { if (how < 9 && !q.stopped) { const t = mark(m); postOnly(q, (t * BigInt(pick([94, 99, 100, 100, 101, 106]))) / 100n); } if (rnd(8) === 0 && !a.wish) ask(a, { qty: MAX, worst: 0n, signer: a.s.kp }); closeTwo(m, a, b); }
   };
   /**
    * after everybody is out: both sides of a user's market filled, the price far up, so that a side is worth more than half of the pool's money. Then op 23 in all
@@ -935,7 +935,7 @@ function world(run: number) {
         const x = long_()[0], was = abs(W.recOf(q.p, x.s.pfl) as bigint); W.setRec(q.p, x.s.pfl, 0n); closeTwo(m, x, short_()[0]); W.setRec(q.p, x.s.pfl, was);
         if (!x.wish) ask(x, { qty: MAX, worst: 0n, signer: x.s.kp }); }
       const moved = rnd(2) === 0; for (let i = 0; i < 6 && long_().length && short_().length; i++) {
-        fresh(); if (moved || i === 1) postOnly(q, (mark(m) * BigInt(pick([94, 97, 103, 106]))) / 100n);
+        fresh(); if (moved || i === 1) postOnly(q, (mark(m) * BigInt(pick([94, 99, 99, 101, 101, 106]))) / 100n);
         const x = i === 0 && smallFirst ? long_()[long_().length - 1] : long_()[0], y = i === 0 && smallFirst ? short_()[short_().length - 1] : short_()[0];
         if (!closeTwo(m, x, y)) break; q.truth = mark(m); tick(1);
       }
@@ -1048,9 +1048,9 @@ function world(run: number) {
           rest();
         } else if (kind === "alone") { ask(x, wish()); if (rnd(4)) setMoney(p.lp, about(ours + (Q - ours) / BigInt(1 + rnd(3)), Q)); if (rnd(4) === 0) setMoney(x.s.pfl, worth(Q, 80 + rnd(150)), x); W.wait(rnd(6) ? 15 : 14); if (rnd(3) === 0) setKey(x, rnd(4), rnd(2) === 0); if (x.wish && W.slot < x.wish.slot + 15n) W.wait(1); post(); settle(x, "asis"); rest(); }
         else if (kind === "under") { setMoney(x.s.pfl, worth(Q, 20 + rnd(105)), x); setMoney(p.lp, rnd(3) ? about(Q - ours, Q) : about(Q + ours, Q)); postOnly(q, off(pick([0, 100, 400, 1_500]))); closeUnder(m, rnd(3) ? [x] : [x, y]); }
-        else { const half = (Q * BigInt(50 + rnd(48))) / 100n, thinOne = rnd(2) ? x : y, over = Q - half, left = abs(thinOne.pos) - over; setMoney(p.lp, (half * 2n * m0) / U); setMoney(thinOne.s.pfl, worth(left, 100) + worth(over, 1 + rnd(12)), thinOne); const up = thinOne.pos < 0n;
+        else { const half = (Q * BigInt(50 + rnd(48))) / 100n, thinOne = rnd(2) ? x : y, over = Q - half, left = abs(thinOne.pos) - over, far = rnd(3) === 0 /* the mark is behind, and the pool has only half as much money */; setMoney(p.lp, (half * (far ? 1n : 2n) * m0) / U); setMoney(thinOne.s.pfl, worth(left, 100) + worth(over, 1 + rnd(12)), thinOne); const up = thinOne.pos < 0n;
           if (rnd(2)) { /* the price goes a little its way and nobody settles: it is owed a gain, and its own money alone does not cover the margin of what is left */ setMoney(thinOne.s.pfl, worth(left, 50 + rnd(50)), thinOne); q.truth = (m0 * BigInt(up ? 95 : 105)) / 100n; converge(300); }
-          const m1 = mark(m); postOnly(q, up ? (m1 * BigInt(rnd(4) ? 103 : 97)) / 100n : (m1 * BigInt(rnd(4) ? 97 : 103)) / 100n); closeTwo(m, x.pos > 0n ? x : y, x.pos > 0n ? y : x); }
+          const m1 = mark(m), off_ = far ? 3 : 1; postOnly(q, (m1 * BigInt(100 + (up === rnd(4) > 0 ? off_ : -off_))) / 100n); closeTwo(m, x.pos > 0n ? x : y, x.pos > 0n ? y : x); }
         q.truth = mark(m); tick(1); for (const [k, z] of [[p.lp, undefined], [x.s.pfl, x], [y.s.pfl, y]] as const) if (!saved(k, 60_000n * U, z)) fail("a place in a scene stays broke with 60,000");
         for (const z of [x, y]) { if (z.wish) { overWish(z); drop(z, z.s.kp); } if (z.pos !== 0n) { tick(1); exitSeat(z); } if (z.pos !== 0n) fail(`${z.name} cannot get out`); }
       }
@@ -1128,7 +1128,7 @@ function world(run: number) {
 const t0 = Date.now();
 /** has the test tried enough of each thing to say something about it? */
 const enough = () => { const [rl, rr] = counts.restFill ?? [0, 0], [cl, cr] = counts.cancelResting ?? [0, 0]; return twoLanded > 0 && twoRefused > 0 && landedFills > 80 && (seen["settle-filled"] ?? 0) > 1 && (seen.replays ?? 0) > 2 && rl > 8 && rr > 40 && cl > 10 && cr > 0
-  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "near-only", "pools-close-at-an-old-price", "pools-close-at-a-known-price", "old-wish-kept", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0; };
+  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "two-while-the-mark-is-behind", "near-only", "pools-close-at-an-old-price", "pools-close-at-a-known-price", "old-wish-kept", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0; };
 // a seed that has not gets up to fourteen more lives
 for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && !enough() && run < RUNS + 14)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
 

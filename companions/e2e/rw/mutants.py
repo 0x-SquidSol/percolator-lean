@@ -405,8 +405,8 @@ o("pu_seat", "  checkSeatAccounts rcfg pfl seat rec_ progId\n  storeU64 t at_ pf
 o("pu_eight", "close7 c t; closeOne c (t + 168)", "close7 c t", ["UNDER.pyth.all-8", "UNDER.user.all-8"], "-", "the last seat of a full list is forgotten")
 
 # ---- two seats against each other (op 23), the end of a forced close's price, and the reports of 25 Dec ----
-o("p2_limit", "  lowerOf (← sideOver cData mData (AccountView.dataPtr lp)) (← lowerOf a b)", "  lowerOf a b", ["TWO.calm-at-the-double"], "1055", "anybody closes any two seats against each other at any time")
-o("p2_share", "perOne (eq / POOL_SHARE)", "perOne (eq / 3)", ["TWO.client-and-chain", "TWO.2"], "1055", "sides are cut from a third of the pool's money on")
+o("p2_limit", "  lowerOf (← sideOver cData mData (AccountView.dataPtr lp) share) (← lowerOf a b)", "  lowerOf a b", ["TWO.calm-at-the-double"], "1055", "anybody closes any two seats against each other at any time")
+o("p2_share", "perOne (eq / share)", "perOne (eq / 3)", ["TWO.client-and-chain", "TWO.2"], "1055", "sides are cut from a third of the pool's money on")
 o("p2_short_part", "(← lowerOf a b)", "(← lowerOf a a)", ["TWO.on-a-forced-seat", "TWO.larger-side", "TWO.with-a-pool-position", "TWO.two-longs"], "-", "the short seat's size is not looked at")
 o("p2_long_part", "(← lowerOf a b)", "(← lowerOf b b)", ["TWO.small", "TWO.no-record"], "-", "the long seat's size is not looked at")
 o("p2_record", "  sideWorth mData long (← clampRec (AccountView.dataPtr rec_) tData mid)", "  sideWorth mData long (← legRawMag tData mid)", ["TWO.no-record"], "1055", "contracts that were not opened here are closed")
@@ -415,12 +415,13 @@ o("p2_status", "  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then retu
 o("p2_book", "  if (← hasBook cData mData) == 0 then return 0\n  let mid", "  let mid", ["TWO.pyth"], "1055", "seats on a public feed are closed against each other")
 o("p2_market_limit", "  else lowerOf recs oi\n", "  else return recs\n", ["TWO.records-too-high"], "1055", "a record that a broke seat left behind makes a side look larger than the market")
 o("p2_pools_part", "lowerOf recs (← overOr0 oi (← legPosMag lpData mData mid))", "lowerOf recs oi", ["TWO.open-dex.pools-own-part"], "1055", "the pool's own contracts count as a seat's")
-o("p2_behind", *drop("  if (← pairNow mark (← loadU64 c 56) (← loadU64 c 64)) == 0 then return ()"), ["TWO.behind."], "-", "after a jump the seat that loses gets out at the old mark, and the sender picks who pays")
-o("p2_behind_up", *drop("  if most < (← overOr0 hi mark) then return 0"), ["TWO.behind.one-unit-above", "TWO.behind.up-30"], "-", "the same, only after a rise")
-o("p2_behind_down", *drop("  if most < (← overOr0 mark lo) then return 0"), ["TWO.behind.one-unit-below", "TWO.behind.down-30"], "-", "the same, only after a fall")
+o("p2_behind", "pairQty c t (← pairShare mark (← loadU64 c 56) (← loadU64 c 64))", "pairQty c t POOL_SHARE", ["TWO.behind."], "-", "after a jump the seat that loses gets out at the old mark, and the sender picks who pays")
+o("p2_behind_never", "  let qty ← pairQty c t (← pairShare mark (← loadU64 c 56) (← loadU64 c 64))", "  let share ← pairShare mark (← loadU64 c 56) (← loadU64 c 64)\n  if share == 1 then return ()\n  let qty ← pairQty c t share", ["TWO.ahead."], "-", "while somebody keeps the price ahead of the mark a side outgrows the pool")
+o("p2_behind_up", *drop("  if most < (← overOr0 hi mark) then return 1"), ["TWO.behind.one-unit-above", "TWO.behind.up-30"], "-", "the same, only after a rise")
+o("p2_behind_down", *drop("  if most < (← overOr0 mark lo) then return 1"), ["TWO.behind.one-unit-below", "TWO.behind.down-30"], "-", "the same, only after a fall")
 o("p2_behind_line", "  let most ← mulDiv64 mark ORDER_GAP BPS_DEN\n  if most < (← overOr0 hi mark)", "  let most ← mulDiv64 mark (ORDER_GAP / 2) BPS_DEN\n  if most < (← overOr0 hi mark)", ["TWO.price.at-the-line-"], "-", "nothing is closed at a mark that is near enough")
-o("p2_px_gap", "nearer mark lo most true", "nearer mark lo 0xFFFFFFFFFFFF true", ["TWO.price.pushed-up.says"], "-", "a push of the source takes the short seat's money")
-o("p2_px_gap_down", "nearer mark hi most false", "nearer mark hi mark false", ["TWO.price.pushed-down.says"], "-", "a push of the source takes the long seat's money")
+o("p2_px_gap", "nearer mark lo most true", "nearer mark lo 0xFFFFFFFFFFFF true", ["TWO.ahead.up-"], "-", "a push of the source takes the short seat's money")
+o("p2_px_gap_down", "nearer mark hi most false", "nearer mark hi mark false", ["TWO.ahead.down-"], "-", "a push of the source takes the long seat's money")
 o("p2_px_mark", "  if mark < lo then nearer mark lo most true\n  else if hi < mark", "  if hi < mark", ["TWO.price.near-above.says"], "-", "the long seat is closed at a mark that is behind")
 o("p2_wish", "  endIfFlat (AccountView.dataPtr seat) tData mid\n  log64 EVT_UNDER 3", "  log64 EVT_UNDER 3", ["TWO.small-is-gone"], "-", "a wish without a position holds the seat")
 o("p2_records", *drop("  putRec cData rData ((← loadU8 rData RecOff.isLong) == 1) (← clampRec rData tData mid)"), ["TWO.small-is-gone"], "-", "the records keep what was closed: the limit never comes down")
@@ -616,7 +617,7 @@ y("ps_future", *drop("  if pub > curSlot then return 1"), ["PUSH."], "1052", "a 
 y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3"), ["unsure."], "965", "a price that the pushers do not agree on"); SUITE_OF["ps_unsure"] = CWAITS
 # ops 16, 21 and 23 leave out who has nothing to do, without an error and without a trace
 o("sk_over_16", *drop("  if (← forceGone s now) == 1 then return ()"), ["AGAIN.over.", "FORCE.", "WAVE."], "1052", "a close whose time is over makes the keeper's whole transaction fail")
-o("sk_flat_23", "  if qty == 0 then return ()\n  let mkt : AccountView", "  let mkt : AccountView", ["TWO."], "-", "nothing to close makes the keeper's whole transaction fail")
+o("sk_flat_23", "  if qty == 0 then return ()\n  let px ← pairNear", "  let px ← pairNear", ["TWO."], "-", "nothing to close makes the keeper's whole transaction fail")
 o("sk_book_21", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  bookLoss cData mData eq m long now\n  if (← stillForced s now) == 1 then return ()\n", ["PUMP.not-twice", "AGAIN.", "LATE.not-again"], "-", "a stranger writes the pool's book without closing anybody")
 o("sk_no_book_21", *drop("  bookLoss cData mData eq m long now"), ["PUMP.op21-writes-the-book"], "-", "op 21 does not write the book")
 # the registrar names the controller, once
@@ -632,8 +633,6 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
            "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
 
 EQUIV = {
-  "p2_px_gap": "since c45 pairNow lets nothing through that is further than ORDER_GAP from the mark, so this limit is never reached",
-  "p2_px_gap_down": "as p2_px_gap",
     "pa_over": "op 16 asks `forceGone` first and leaves such a seat out (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
     "ps_none": "a feed has no price only when it is new or paused, and then its slot is 0 as well (PushFeed `pauseOne`): too old, refused all the same",
     "ps_future": "a slot of the future makes `curSlot - pub` larger than any age, so the price is refused all the same",

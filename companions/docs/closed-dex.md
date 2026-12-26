@@ -37,8 +37,8 @@ Whoever can push a token's price can do 1, 2, 2a, 2b, 2c, 2e, 2f and 2h again in
 **On a market of our price servers, lifting the token's price for a moment before each Op 22 does not keep a thin seat open**, as long as the pool has the money to take the position over: below Core's maintenance margin at the mark the seat is
 closed whatever the source says. The buffer paid nothing, a nearly empty market went on, and the person who tried lost money (`closed-buffer.ts`).
 
-**A pool without that money cannot take a thin seat over.** Then Op 23 closes the seat against one on the other side, as soon as the mark is within 1 % of the price. Until then, or if nobody sends it, the seat stays until it is broke and the buffer pays. In one run a short of $500 and then the pool
-itself went broke after a rise of 25 % at once, and the buffer paid $20.75 (keeper test `U_ALLY`, the pool set to $150 by hand). After such a jump Op 23 comes too late to help.
+**A pool without that money cannot take a thin seat over.** Then Op 23 closes the seat against one on the other side, if its side is worth more than half of the pool's money, or more than all of it while the mark is more than 1 % behind the price. Otherwise, or if nobody sends it, the seat stays until it is broke and the buffer pays. In one run a short of $500 and then the pool
+itself went broke after a rise of 25 % at once, and the buffer paid $20.75 (keeper test `U_ALLY`, the pool set to $150 by hand). Op 23 kept that at nothing before it had the limit for a mark that is behind; with the limit right after a jump it closes only what is above the pool's money.
 
 **When the last position on a side was closed broke in Core, the market takes no new position, long or short** (`ArithmeticOverflow`), while seats on the other side hold units that are worth no contract. Core Op 13 for each of these seats opens it
 again; anybody may send it (`closed-dead.ts`, `closed-dead12.ts`). If only the pool holds such units, the next order clears them (`orders.ts`, "bounce"). If others hold more than dust on the side of the broke one, new positions go on.
