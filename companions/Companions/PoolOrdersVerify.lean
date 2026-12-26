@@ -1171,6 +1171,42 @@ theorem pairPx_ok {mark lo hi px : UInt64} {s t : SvmState} (h : pairPx mark lo 
       simp only [Bool.false_eq_true, if_false] at n; omega
     · obtain ⟨e, -⟩ := bpure h; subst e; omega
 
+private theorem overOr0_ok {a b r : UInt64} {s t : SvmState} (h : overOr0 a b s = .ok r t) : t = s ∧ r.toNat = a.toNat - b.toNat := by
+  unfold overOr0 at h
+  split at h
+  · rename_i c
+    have c := UInt64.le_iff_toNat_le.mp c
+    obtain ⟨e, es⟩ := bpure h; subst e; subst es
+    refine ⟨rfl, ?_⟩; simp; omega
+  · rename_i c
+    have c : b.toNat ≤ a.toNat := Nat.le_of_lt (Nat.lt_of_not_le fun x => c (UInt64.le_iff_toNat_le.mpr x))
+    obtain ⟨e, es⟩ := bpure h; subst e; subst es
+    exact ⟨rfl, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr c)⟩
+
+/-- **Two seats are closed against each other only at a mark that has followed the source**: both ends of the source's price are at most a hundredth from it. So
+    a jump that the mark does not show yet is never handed from the seat that wins to the one that loses. -/
+theorem pairNow_ok {mark lo hi r : UInt64} {s t : SvmState} (h : pairNow mark lo hi s = .ok r t) (h1 : r ≠ 0) :
+    hi.toNat ≤ mark.toNat + mark.toNat * 100 / 10000 ∧ mark.toNat ≤ lo.toNat + mark.toNat * 100 / 10000 := by
+  have e1 : ORDER_GAP.toNat = 100 := by decide
+  have e2 : BPS_DEN.toNat = 10000 := by decide
+  unfold pairNow at h
+  obtain ⟨most, s1, hm, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨-, em, -⟩ := (Math.mulDiv64_ok_iff ..).mp hm
+  rw [e1, e2] at em
+  obtain ⟨a, s2, ha, h⟩ := (bind_ok_iff ..).mp h
+  have ha := (overOr0_ok ha).2
+  split at h
+  · exact absurd (bpure h).1 h1
+  · rename_i c1
+    have c1 : ¬ most.toNat < a.toNat := fun x => c1 (UInt64.lt_iff_toNat_lt.mpr x)
+    obtain ⟨b, s3, hb, h⟩ := (bind_ok_iff ..).mp h
+    have hb := (overOr0_ok hb).2
+    split at h
+    · exact absurd (bpure h).1 h1
+    · rename_i c2
+      have c2 : ¬ most.toNat < b.toNat := fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)
+      omega
+
 /-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat's
     money goes. -/
 theorem pairNear_ok {mData tb mark base qty px : UInt64} {s t : SvmState} (h : pairNear mData tb mark base qty s = .ok px t) (hne : base ≠ mark) :

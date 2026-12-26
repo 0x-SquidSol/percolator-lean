@@ -847,6 +847,7 @@ function world(run: number) {
     if (a === b) no.push({ why: "twice", code: null });
     if (!q.user) no.push({ why: "not-a-user-market", code: "idle" });
     if (status !== 0) no.push({ why: "wind-down", code: "idle" });
+    if (LIE !== 41 && !src.old && abs(src.price - m0) > m0 / 100n) no.push({ why: "mark-behind", code: "idle" });
     if (!(a.pos > 0n && b.pos < 0n)) no.push({ why: "wrong-side", code: "idle" });
     const recA = a.m === m ? abs(recFor(a)) : 0n, recB = b.m === m ? abs(recFor(b)) : 0n;
     if (a.pos > 0n && b.pos < 0n && (recA === 0n || recB === 0n)) no.push({ why: "no-record", code: "idle" });
@@ -880,7 +881,6 @@ function world(run: number) {
     for (const y of [a, b]) if (y.pos === 0n) { y.entry = 0n; if (y.wish) { note("two-ends-a-wish"); y.wish = null; } note("two-takes-a-whole-seat"); }
     if (wishes && (a.wish || b.wish)) note("two-leaves-a-wish-open");
     if (got < small) note("two-closes-only-the-part-over-half");
-    if (px !== src.price) note("two-price-held-at-1-percent");
     if (lpSize(m) !== size0) fail(`closeTwo moved the pool's position from ${size0} to ${lpSize(m)} ${facts}`);
     if (abs((health(p, p.lp).equity as bigint) - (h0.equity as bigint)) > 2n) fail(`closeTwo moved the pool's money from ${h0.equity} to ${health(p, p.lp).equity} ${facts}`);
     // the rules do not say whether this looks at the book: where it did, the figure has to be the model's

@@ -415,6 +415,10 @@ o("p2_status", "  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then retu
 o("p2_book", "  if (← hasBook cData mData) == 0 then return 0\n  let mid", "  let mid", ["TWO.pyth"], "1055", "seats on a public feed are closed against each other")
 o("p2_market_limit", "  else lowerOf recs oi\n", "  else return recs\n", ["TWO.records-too-high"], "1055", "a record that a broke seat left behind makes a side look larger than the market")
 o("p2_pools_part", "lowerOf recs (← overOr0 oi (← legPosMag lpData mData mid))", "lowerOf recs oi", ["TWO.open-dex.pools-own-part"], "1055", "the pool's own contracts count as a seat's")
+o("p2_behind", *drop("  if (← pairNow mark (← loadU64 c 56) (← loadU64 c 64)) == 0 then return ()"), ["TWO.behind."], "-", "after a jump the seat that loses gets out at the old mark, and the sender picks who pays")
+o("p2_behind_up", *drop("  if most < (← overOr0 hi mark) then return 0"), ["TWO.behind.one-unit-above", "TWO.behind.up-30"], "-", "the same, only after a rise")
+o("p2_behind_down", *drop("  if most < (← overOr0 mark lo) then return 0"), ["TWO.behind.one-unit-below", "TWO.behind.down-30"], "-", "the same, only after a fall")
+o("p2_behind_line", "  let most ← mulDiv64 mark ORDER_GAP BPS_DEN\n  if most < (← overOr0 hi mark)", "  let most ← mulDiv64 mark (ORDER_GAP / 2) BPS_DEN\n  if most < (← overOr0 hi mark)", ["TWO.price.at-the-line-"], "-", "nothing is closed at a mark that is near enough")
 o("p2_px_gap", "nearer mark lo most true", "nearer mark lo 0xFFFFFFFFFFFF true", ["TWO.price.pushed-up.says"], "-", "a push of the source takes the short seat's money")
 o("p2_px_gap_down", "nearer mark hi most false", "nearer mark hi mark false", ["TWO.price.pushed-down.says"], "-", "a push of the source takes the long seat's money")
 o("p2_px_mark", "  if mark < lo then nearer mark lo most true\n  else if hi < mark", "  if hi < mark", ["TWO.price.near-above.says"], "-", "the long seat is closed at a mark that is behind")
@@ -628,6 +632,8 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
            "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
 
 EQUIV = {
+  "p2_px_gap": "since c45 pairNow lets nothing through that is further than ORDER_GAP from the mark, so this limit is never reached",
+  "p2_px_gap_down": "as p2_px_gap",
     "pa_over": "op 16 asks `forceGone` first and leaves such a seat out (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
     "ps_none": "a feed has no price only when it is new or paused, and then its slot is 0 as well (PushFeed `pauseOne`): too old, refused all the same",
     "ps_future": "a slot of the future makes `curSlot - pub` larger than any age, so the price is refused all the same",

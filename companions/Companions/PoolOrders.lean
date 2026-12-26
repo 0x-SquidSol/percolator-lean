@@ -1677,6 +1677,14 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   else if hi < mark then nearer mark hi most false
   else return mark
 
+/-- 1 while the mark has followed the source: both its ends are at most `ORDER_GAP` from the mark, as for an opening. After a jump the mark is behind; a close
+    near it would then hand the jump on that part from the seat that wins to the one that loses, and whoever sends op 23 names both. -/
+@[noinline] def pairNow (mark lo hi : UInt64) : SolanaM UInt64 := do
+  let most ← mulDiv64 mark ORDER_GAP BPS_DEN
+  if most < (← overOr0 hi mark) then return 0
+  if most < (← overOr0 mark lo) then return 0
+  return 1
+
 /-- The same, but never further from the mark than the money of the seat that pays goes (`payMost`): one that has nearly nothing left is closed at the mark, not
     refused. Without the gains that the market owes it: Core does not count them either until all that owe them are settled, and nobody has to do that first. -/
 @[noinline] def pairNear (mData t mark base qty : UInt64) : SolanaM UInt64 := do
@@ -1699,7 +1707,8 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   endIfFlat (AccountView.dataPtr seat) tData mid
   log64 EVT_UNDER 3 px qty (← loadU64 (AccountView.dataPtr seat) SeatOff.pfl)
 
-/-- Op 23 `CloseTwo`, the accounts of op 22 with two seats, a long one and then a short one, data `[23]` (anybody). Nothing to close is no error. -/
+/-- Op 23 `CloseTwo`, the accounts of op 22 with two seats, a long one and then a short one, data `[23]` (anybody). Nothing to close is no error, nor a mark that
+    is behind (`pairNow`). -/
 @[noinline] def closeTwo (source rcfg : AccountView) (progId c : Ptr) (n : UInt64) : SolanaM Unit := do
   SolanaM.require (n == 14) Err.invalidInstructionData
   let t ← stackAlloc 48
@@ -1710,6 +1719,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   let mkt : AccountView := ← loadU64 c 16
   let mData := AccountView.dataPtr mkt
   let mark ← loadU64 mData MktOff.markPrice
+  if (← pairNow mark (← loadU64 c 56) (← loadU64 c 64)) == 0 then return ()
   let px ← pairNear mData t mark (← pairPx mark (← loadU64 c 56) (← loadU64 c 64)) qty
   cpiPairTrade c t qty px
   let cData := AccountView.dataPtr rcfg
