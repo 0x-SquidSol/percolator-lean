@@ -28,7 +28,7 @@ const top = (P0 * BigInt(Math.round(RUN * 1000))) / 1000n;
 for (let k = 0; mark() < (P0 * BigInt(Math.round(FIRST * 1000))) / 1000n; k++) { life(); if (k % (LATE + 1) === 0) keeper(); }
 W.settle(); const lossOf = () => ((1 - Number(pool()) / Number(start)) * 100).toFixed(1);
 let wait = 0, k = 0;
-for (let i = 0; i < 6000 && mark() < top && sum(shorts) > 0n; i++) {
+for (let i = 0; i < 90_000 && mark() < top && sum(shorts) > 0n; i++) {
   if (pos() === 0n) { const b = W.book(p), stopped = Number(b.loss) * 5 >= Number(pool()); // is the pool past its stop?
     if (!stopped && !stopAt) { if (!AGE) W.all(p.src.key, mark()); leave(BigInt(Math.floor(PA * Number(pool()))) * U / mark()); wait = 0; }
     else if (val(sum(shorts)) >= REGROW) { if (!stopAt) stopAt = `stop reached at x${(Number(mark()) / Number(P0)).toFixed(1)}: ${lossOf()} % lost`; if (!AGE) W.all(p.src.key, mark()); leave(BigInt(Math.floor(PB * Number(sum(shorts))))); wait = LATE; }
@@ -36,5 +36,5 @@ for (let i = 0; i < 6000 && mark() < top && sum(shorts) > 0n; i++) {
   life(); if (AGE && LATE) continue; if (wait > 0) wait--; else if (pos() !== 0n && stopAt) keeper(); else if (k++ % (LATE + 1) === 0) keeper(); }
 for (let i = 0; i < 60 && pos() !== 0n; i++) { life(); keeper(); }
 W.settle(); if (pool() < low) low = pool(); const out = all.reduce((a, s) => a + W.money(s.pfl), 0n);
-console.log(`SWING ${AGE ? `chosen ${AGE} ` : ""}x${RUN} late ${LATE * 9} seats ${SEATS} E0 ${f(E0)} P0 ${f(P0)}: ${stopAt}; pool ${f(start)} -> ${f(pool())}: lost ${lossOf()} % (lowest ${((1 - Number(low) / Number(start)) * 100).toFixed(1)}); the person ${f(out - put)}; parts ${parts}; op21 ${n21} op16 ${n16} op22 ${n22} op23 ${n23}${AGE ? `, refused ${Object.entries(refused).reduce((a, [k, b]) => a + (k === "1052" ? 0 : b), 0)}, asked in a wait ${refused[1052] ?? 0}` : ""}; slots ${W.slot}; buffer ${f(buf0)} -> ${f(core.parseMarket(W.data(m)).buffer)}; market ${core.parseMarket(W.data(m)).status}; conserved ${W.conserved()}`);
+console.log(`SWING ${mark() < top && sum(shorts) > 0n ? "NOT THERE YET " : ""}${AGE ? `chosen ${AGE} ` : ""}x${RUN} late ${LATE * 9} seats ${SEATS} E0 ${f(E0)} P0 ${f(P0)}: ${stopAt}; pool ${f(start)} -> ${f(pool())}: lost ${lossOf()} % (lowest ${((1 - Number(low) / Number(start)) * 100).toFixed(1)}); the person ${f(out - put)}; parts ${parts}; op21 ${n21} op16 ${n16} op22 ${n22} op23 ${n23}${AGE ? `, refused ${Object.entries(refused).reduce((a, [k, b]) => a + (k === "1052" ? 0 : b), 0)}, asked in a wait ${refused[1052] ?? 0}` : ""}; slots ${W.slot}; buffer ${f(buf0)} -> ${f(core.parseMarket(W.data(m)).buffer)}; market ${core.parseMarket(W.data(m)).status}; conserved ${W.conserved()}`);
 }

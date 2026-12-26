@@ -253,16 +253,16 @@ jobs:
         if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || matrix.part == 'random') }}
         working-directory: companions
         env:
-          PART: ${{ matrix.part }}
+          SUITE: ${{ matrix.part }}
         run: |
-          case $PART in orders) S="closed-dex orders";; waits) S="closed-waits closed-rounds orders-funding orders-servers";; random) S="orders-fuzz orders-book orders-attack";; esac
+          case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-rounds orders-funding orders-servers";; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions
         env:
-          PART: ${{ matrix.part }}
-        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${PART#page-}/9" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
+          SUITE: ${{ matrix.part }}
+        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${SUITE#page-}/9" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions

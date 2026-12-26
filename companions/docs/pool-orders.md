@@ -256,7 +256,7 @@ signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in
    price, which is what these pools were made against. In a slow fall both are the same: a trader at 5x keeps about half of his margin.
    **How much a push of the price can take here.** Until 26 Dec a push of an eighth, for the 20 seconds until the servers agreed on it, took everything from a seat between 10 and 12.5 % at the mark, and the pool's owner got it: $568 on a position of $4,568, where the seat kept $545 without the push.
    Now such a seat waits (1.), and the push costs it nothing. Only under Core's margin at the mark does the close take the source's price, up to all that the seat has: a limit there would be the way out at an old price. The wait has a cost: in a crash more of these seats
-   are closed at the end of the move with nothing left. The buffer paid nothing in 164 runs over recorded prices with a keeper every 5 to 150 slots, and the pool earned a fifth less from these closes with a quick keeper.
+   are closed at the end of the move with nothing left. The buffer paid nothing in 260 runs over recorded prices with a keeper every 5 to 150 slots, and the pool earned a fifth less from these closes with a quick keeper.
 
 The next number goes up and the 64 resting numbers are over, so all orders from before are dead, and an open wish ends. On a public feed the pool only ever gets rid of contracts here, and what is left when it is on the same side goes on until it
 is broke. On a user's market the pool takes such contracts over, within Core's band round the mark (10 %) and as far as its money allows: else nobody but op 23 would take them until the seat is broke and the buffer pays.
