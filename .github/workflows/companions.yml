@@ -206,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:   # every suite is in one part; together they are the list of before
-        part: [programs, orders, waits, random, page-1, page-2, page-3]
+        part: [programs, orders, waits, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -262,7 +262,7 @@ jobs:
         working-directory: companions
         env:
           PART: ${{ matrix.part }}
-        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${PART#page-}/3" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
+        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${PART#page-}/9" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
