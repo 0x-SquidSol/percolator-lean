@@ -196,8 +196,9 @@ leaves with one side in parts, while the price goes on (pool 50,000). The larges
 | the same, x1,000 | 17.2 % | 17.2 % | |
 | an agreement every 150 slots (3 hours), x100 | 18.2 % | 18.2 % | |
 | the same (4.5 hours), x1,000 | 18.9 % | 19.0 % | |
-| **an agreement every 600 slots** (11 hours), x100 | | **20.7 %** | |
-| the same (16 hours), x1,000 | | **23.1 %** | |
+| **an agreement every 600 slots** (11 hours), x100 | **21.1 %** | 20.7 % | |
+| the same (17 hours), x1,000 | **23.7 %** | 23.1 % | |
+| **an agreement every 2,000 slots** (36 hours), x100 | | **29.5 %** | |
 
 (`orders-sides.ts`, `closed-swing.ts`, `closed-chase.ts`.) (The rows of the last kind: a look every 1 to 5 slots, and every 25 or 50.) Before the mark waited it took 31 % and 39 % in the quick rhythm. **Slower costs the pool more,** because its loss book forgets a tenth of its money in 216,000 slots (14 hours at the 0.24 s a slot of devnet now, a day at 0.4 s; that is what "a day" means on this page), and by as much the mark may go on against each part that leaves. This is what we measured, not a limit that is proved. The settings of the attacker are those that took most, out of about 250 that were tried on earlier files. The middle of the first table jumps about: what counts is where the mark stands when a part leaves, and a small change of the rhythm moves that. None is above what the stop allows: 16.7 %, a little for each part that leaves after it, and what the book forgot in that time. A keeper that leaves out op 23 costs the pool 6.8 % at x300 where it was 86 %.
 
@@ -319,7 +320,7 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one quick run about a sixth (up to 17.8 % with somebody who sends the closes, however late; 19.4 % with nobody at all), in one that takes 16 hours up to 23.1 %; no limit proved. "A day" is 216,000 slots, 14 hours at the 0.24 s a slot of devnet now** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one quick run about a sixth (up to 17.8 % with somebody who sends the closes, however late; 19.4 % with nobody at all), in one that takes 17 hours up to 23.7 %, in 36 hours 29.5 %; no limit proved. "A day" is 216,000 slots, 14 hours at the 0.24 s a slot of devnet now** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
    **While a pool is at its stop the mark waits for the closes.** Until they are done nobody can open, and a trader on the losing side cannot close while the price is more than 10 % away. Seconds with a keeper; as long as the closes take without one.
    A market that somebody makes by hand in Core can have more than one pool: there the sender of `Crank` chooses which one is asked, and in a review the other pool lost all its money that way. The Launcher's markets take one pool, their creator's (`closed-onepool.ts`), and our app shows only those. A pool from before the priced orders is refused (984). Pools on public feeds have no book, so the mark never waits there.
