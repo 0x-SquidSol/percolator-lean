@@ -1,0 +1,71 @@
+name: figures
+on:
+  push:
+    branches: ['rw/pool-orders-deep3']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: figures-${{ github.run_id }}
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 24
+      matrix:
+        job: [d0,d1,d2,d3,d4,d5,d6,d7,d8,d9,d10,d11,d12,d13]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
+      - name: More memory
+        run: sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: The program files of the pushed head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$PIN/build" companions/build
+          gh run download 52023527224 -R "$GITHUB_REPOSITORY" -D /tmp/a; cp /tmp/a/core-elfs/* "$PIN/build/"; find /tmp/a -path '*elf-*' -name '*.so' -not -path '*core-elfs*' -exec cp {} companions/build/ \;
+          (cd "$PIN/build"; sha256sum -c "$GITHUB_WORKSPACE/companions/ci/rw-core-elfs.sha256"); cd companions/build; ls -l; sha256sum -c ../ci/rw-elfs.sha256
+      - name: ${{ matrix.job }}
+        working-directory: companions
+        env:
+          J: ${{ matrix.job }}
+        run: |
+          export PIN_TREE=$GITHUB_WORKSPACE/$PIN CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so CORE_DIR=$GITHUB_WORKSPACE/$PIN/build ELFS=$PWD/build OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so JOBS=2
+          export BOUND=100; mkdir -p /tmp/out; r=0
+          case $J in
+          d0) L='KEEPS=5 RUN=100 GAP=150 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d1) L='KEEPS=50 RUN=100 GAP=150 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d2) L='KEEPS=5 RUN=100 GAP=600 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d3) L='KEEPS=50 RUN=100 GAP=600 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d4) L='KEEPS=5 RUN=100 GAP=2000 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d5) L='KEEPS=50 RUN=100 GAP=2000 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d6) L='KEEPS=5 RUN=1000 GAP=150 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d7) L='KEEPS=50 RUN=1000 GAP=150 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d8) L='KEEPS=5 RUN=1000 GAP=600 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d9) L='KEEPS=50 RUN=1000 GAP=600 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d10) L='KEEPS=5 RUN=1000 GAP=2000 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d11) L='KEEPS=50 RUN=1000 GAP=2000 PA=0.1 PB=0.15 REGROW=0.42 closed-chase';;
+          d12) L='KEEPS=5 RUN=100 GAP=150 PA=0.1 PB=0.05 REGROW=0.48 closed-chase;KEEPS=5 RUN=100 GAP=150 PA=0.1 PB=0.15 REGROW=0.48 closed-chase';;
+          d13) L='KEEPS=50 RUN=100 GAP=600 PA=0.1 PB=0.3 REGROW=0.48 closed-chase;KEEPS=5 RUN=100 GAP=150 PA=0.1 PB=0.3 REGROW=0.48 closed-chase';;
+          esac
+          tr ';' '\n' <<< "$L" > /tmp/list; cat /tmp/list
+          xargs -P 4 -I{} bash -c 'set -- {}; n=$(echo "{}" | tr " =,." "-_+p"); while [ $# -gt 1 ]; do export "$1"; shift; done; e2e/rw/run.sh $1 > "/tmp/out/$n.log" 2>&1; tail -3 "/tmp/out/$n.log" | cut -c1-600' < /tmp/list || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fig-${{ matrix.job }}
+          path: /tmp/out
