@@ -350,7 +350,10 @@ def handleOpenSeat (input : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.restBase (first ||| 0x8000000000000000) -- never a number of the other kind
 
 /-- Op 12 `SetKey` `[seat(W), rcfg, wallet(S)]`, data `[12, place 0 to 3, 0 x6, keyEnd @8, key @16]`: another trading key at this place, or none
-    (zero). Orders on their way end, resting ones too: else a key that comes back would bring the orders back that it signed before. -/
+    (zero). Every resting order ends, and the order at the seat's own number does too, because that number moves on by one: else a key that comes back
+    would bring the orders back that it signed before. The orders of the key that is replaced end with it, whatever their number, since `mayTrade` takes
+    only a key that is at one of the places now; `keyEnd` in the past ends them the same way. It does not call back an order that another key, still at
+    its place, has signed for a number further ahead: moving the number on by one is what arms that one, and each fill then moves it on again. -/
 def handleSetKey (input : Ptr) : SolanaM Unit := do
   let (n, seat, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 3) Err.invalidInstructionData
